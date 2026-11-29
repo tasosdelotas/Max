@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Max
+Comment=Max — your local AI companion
+Exec=$HOME/max/max
+Icon=$HOME/max/max.png
+StartupWMClass=max
+Terminal=false
+Categories=Utility;

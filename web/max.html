@@ -1,0 +1,720 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Max</title>
+<style>
+  :root{
+    --amber:#ffb347; --amber2:#ffd27a; --amber3:#ff9a2e;
+    --glow:rgba(255,179,71,.55); --bg:#0a0c10;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100dvh;max-height:100dvh;margin:0}
+  body{
+    background:radial-gradient(120% 90% at 50% 0%, #14181f 0%, var(--bg) 60%);
+    color:#e9e4da;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    display:flex;flex-direction:column;align-items:center;
+    overflow:hidden;user-select:none;
+  }
+
+  /* ── Top control bar (Mute · Live · Help · gear) — slim ────────────── */
+  #topbar{
+    flex:0 0 auto;width:100%;max-width:190px;display:flex;
+    justify-content:space-between;align-items:center;gap:6px;
+    padding:2px 8px 0;
+  }
+  .ctl{
+    width:28px;height:28px;border-radius:50%;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;font-size:13px;
+    background:rgba(255,179,71,.14);color:var(--amber2);
+    border:1px solid rgba(255,179,71,.4);transition:background .15s, transform .05s;
+  }
+  .ctl:hover{background:rgba(255,179,71,.26)}
+  .ctl:active{transform:scale(.94)}
+  .ctl.off{background:rgba(139,148,158,.10);color:#9aa2ad;border-color:rgba(139,148,158,.3)}
+  .ctl.live.active{background:rgba(63,185,80,.16);color:#3fb550;border-color:rgba(63,185,80,.6);animation:micBlink 1s ease-in-out infinite}
+  .ctl.live.speaking{background:rgba(188,140,255,.2);color:#bc8cff;border-color:rgba(188,140,255,.6);animation:none}
+  @keyframes micBlink{0%,100%{opacity:1}50%{opacity:.45}}
+
+  /* ── Chat area ─────────────────────────────────────────────── */
+  #chat{
+    width:100%;max-width:190px;flex:1 1 auto;overflow-y:auto;
+    display:flex;flex-direction:column;gap:8px;padding:8px 10px 4px;
+    /* Slim, rounded, amber-tinted scrollbar. In Chromium (Edge/Chrome —
+       the only browsers Max runs in) the ::-webkit-scrollbar rules below
+       replace the fat grey default entirely. scrollbar-width:thin is the
+       non-Webkit fallback (Firefox) — a thin native bar, same spirit. */
+    scrollbar-width:thin;scrollbar-color:rgba(255,179,71,.45) transparent;
+  }
+  #chat::-webkit-scrollbar{width:5px}
+  #chat::-webkit-scrollbar-track{background:transparent}
+  #chat::-webkit-scrollbar-thumb{
+    background:rgba(255,179,71,.4);border-radius:99px;
+    transition:background .2s ease;
+  }
+  #chat:hover::-webkit-scrollbar-thumb{background:rgba(255,179,71,.6)}
+  #chat::-webkit-scrollbar-thumb:active{background:rgba(255,179,71,.8)}
+  .bubble{
+    max-width:82%;padding:8px 12px;border-radius:14px;font-size:13px;line-height:1.35;
+    animation:pop .18s ease-out;white-space:pre-wrap;word-wrap:break-word;
+  }
+  @keyframes pop{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .bubble.max{
+    align-self:flex-start;background:rgba(255,179,71,.14);
+    border:1px solid rgba(255,179,71,.35);color:#ffe6bf;border-bottom-left-radius:4px;
+  }
+  .bubble.user{
+    align-self:flex-end;background:rgba(255,255,255,.08);
+    border:1px solid rgba(255,255,255,.14);color:#f2efe9;border-bottom-right-radius:4px;
+  }
+  .bubble .who{display:flex;align-items:center;gap:5px;font-size:10px;letter-spacing:.04em;opacity:.6;margin-bottom:2px}
+  /* Max's face — a head-only circular avatar (web/max-avatar.png, a
+     transparent PNG cropped from max3.jpeg) next to his name in every bubble.
+     The crop is already head-framed, so no object-position fiddling. */
+  .bubble .who img{width:22px;height:22px;border-radius:50%;flex:0 0 auto}
+  .bubble .dots::after{content:"…";animation:dots 1.2s steps(4,end) infinite}
+  @keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}100%{content:""}}
+
+  /* ── Input bar ─────────────────────────────────────────────── */
+  #bar{
+    flex:0 0 auto;width:100%;max-width:190px;
+    padding:10px 10px 14px;
+  }
+  #input{
+    width:100%;background:rgba(255,255,255,.06);
+    border:1px solid rgba(255,255,255,.14);border-radius:16px;
+    color:#f2efe9;font-size:13px;line-height:1.35;padding:9px 14px;outline:none;
+    /* Auto-grow: a textarea that expands with the text (JS sets height),
+       capped so it never eats the whole window. No scrollbars of its own —
+       it just gets taller. (Was a single-line <input> that hid long text.) */
+    resize:none;overflow:hidden;min-height:40px;max-height:140px;
+    font-family:inherit;
+  }
+  #input:focus{border-color:rgba(255,179,71,.5)}
+
+  /* ── Settings popup (TTS voice + STT language) ─────────────── */
+  /* The gear + help live IN the topbar as .ctl buttons (same flex row as
+     Mute/Live) so they can never drift out of the horizontal line. The popup
+     anchors to the topbar's right edge, just below the buttons. */
+  .settings-pop{
+    position:absolute;top:50px;right:14px;z-index:21;
+    background:#14181f;border:1px solid rgba(255,255,255,.14);border-radius:10px;
+    padding:14px 16px;min-width:240px;box-shadow:0 8px 24px rgba(0,0,0,.4);
+    display:none;
+  }
+  .settings-pop.open{display:block}
+  .settings-pop label{display:block;font-size:12px;color:#9aa2ad;margin:12px 0 4px}
+  .settings-pop label:first-child{margin-top:0}
+  .settings-pop select{
+    width:100%;font-size:13px;color:#f2efe9;background:#0e1116;
+    border:1px solid rgba(255,255,255,.14);border-radius:6px;padding:6px 8px;outline:none;
+  }
+  .settings-pop select:focus{border-color:#58a6ff}
+
+  /* ── Help modal (explains everything to the user) ────────────── */
+  /* A small centered overlay. Max's window is only 230px wide, so the modal
+     is compact and scrollable — it explains the buttons, the tray, memory,
+     and how to get help. Same amber language as the rest of Max. */
+  .help-modal{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:30;display:none;align-items:center;justify-content:center}
+  .help-modal.open{display:flex}
+  .help-content{background:#14181f;border:1px solid rgba(255,179,71,.3);border-radius:12px;width:min(320px,94vw);max-height:88vh;display:flex;flex-direction:column;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+  .help-header{padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.1);display:flex;align-items:center;justify-content:space-between}
+  .help-header h3{margin:0;font-size:15px;color:var(--amber2)}
+  .help-x{background:none;border:none;color:#9aa2ad;font-size:16px;cursor:pointer;line-height:1;padding:2px 6px;border-radius:6px}
+  .help-x:hover{background:rgba(255,255,255,.08);color:#e9e4da}
+  .help-body{overflow-y:auto;padding:14px 16px 18px;scrollbar-width:thin;scrollbar-color:rgba(255,179,71,.45) transparent}
+  .help-body::-webkit-scrollbar{width:5px}
+  .help-body::-webkit-scrollbar-track{background:transparent}
+  .help-body::-webkit-scrollbar-thumb{background:rgba(255,179,71,.4);border-radius:99px}
+  .help-body:hover::-webkit-scrollbar-thumb{background:rgba(255,179,71,.6)}
+  .help-section{margin-bottom:18px}
+  .help-section:last-child{margin-bottom:0}
+  .help-section h4{margin:0 0 8px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--amber);border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:5px}
+  .help-row{padding:5px 0}
+  .help-key{display:block;font:11px/1.4 ui-monospace,monospace;color:var(--amber2);background:rgba(255,179,71,.1);border:1px solid rgba(255,179,71,.3);border-radius:6px;padding:3px 6px;margin-bottom:4px}
+  .help-desc{display:block;font-size:12px;line-height:1.5;color:#e9e4da}
+  .help-desc code{font:11px/1.4 ui-monospace,monospace;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:4px;padding:1px 5px}
+  .help-note{font-size:11px;color:#9aa2ad;line-height:1.5;margin:6px 0 0}
+  .help-note a{color:var(--amber2);text-decoration:none;border-bottom:1px dashed var(--amber2)}
+</style>
+</head>
+<body>
+  <div id="topbar">
+    <button class="ctl" id="muteBtn" title="Mute Max's voice (TTS)">🔊</button>
+    <button class="ctl live" id="liveBtn" title="Live — hands-free voice conversation">🎙️</button>
+    <button class="ctl" id="settingsBtn" title="Settings — TTS voice & language">⚙️</button>
+    <button class="ctl" id="helpBtn" title="Help — how Max works">❓</button>
+  </div>
+
+  <div id="chat">
+    <div class="bubble max"><span class="who"><img src="/max-avatar.png" alt="">MAX</span>Woof! I'm Max. 🐾 Say hi — I'm listening.</div>
+  </div>
+
+  <div id="bar">
+    <textarea id="input" rows="1" placeholder="Say something to Max… (Enter sends)" autocomplete="off"></textarea>
+  </div>
+
+  <div class="settings-pop" id="settingsPop">
+    <label>TTS Voice</label>
+    <select id="ttsVoiceSel"></select>
+    <label>STT Language</label>
+    <select id="sttLangSel"></select>
+  </div>
+
+  <!-- Help modal — explains everything to the user -->
+  <div class="help-modal" id="helpModal">
+    <div class="help-content">
+      <div class="help-header">
+        <h3>❓ How Max works</h3>
+        <button type="button" class="help-x" id="helpClose" aria-label="Close">✕</button>
+      </div>
+      <div class="help-body">
+        <p class="help-note">Max is a little local AI friend who lives in your system tray. Everything runs <strong>100% on your machine</strong> — your chats, his memory, and his mind never leave your PC. No cloud, no account, no tracking.</p>
+        <p class="help-note" style="margin-top:8px"><a href="https://ismini.app/" target="_blank" rel="noopener">🌐 Visit the website</a> — features, screenshots, and downloads.</p>
+
+        <div class="help-section">
+          <h4>The window</h4>
+          <div class="help-row"><span class="help-key">🔊 Mute</span><span class="help-desc">Turn Max's voice (Text-to-Speech) on or off. When muted, he still answers — you just don't hear him.</span></div>
+          <div class="help-row"><span class="help-key">🎙️ Live</span><span class="help-desc">Hands-free voice conversation. Click it, talk, and Max listens and replies out loud. Click again to stop.</span></div>
+          <div class="help-row"><span class="help-key">❓ Help</span><span class="help-desc">This window.</span></div>
+          <div class="help-row"><span class="help-key">⚙️ Settings</span><span class="help-desc">Pick Max's voice (TTS) and the language he listens in (speech-to-text).</span></div>
+        </div>
+
+        <div class="help-section">
+          <h4>The tray icon</h4>
+          <div class="help-row"><span class="help-key">Left-click</span><span class="help-desc">Open or close Max's window. Closing the window does <strong>not</strong> end the chat — click the tray icon again and you're right back where you left off.</span></div>
+          <div class="help-row"><span class="help-key">Right-click</span><span class="help-desc">A small menu with <strong>About</strong> (opens the website) and <strong>Exit</strong>.</span></div>
+          <div class="help-row"><span class="help-key">Exit</span><span class="help-desc">The only way to really stop Max. It closes him, clears the current chat, and frees his mind from memory. Launching him again from the desktop icon starts a fresh conversation.</span></div>
+        </div>
+
+        <div class="help-section">
+          <h4>His memory</h4>
+          <div class="help-row"><span class="help-key">Remembers</span><span class="help-desc">Tell Max about yourself — your name, where you live, your family, what you like — and he keeps it. Next time you talk, he already knows you. He saves it quietly; he won't announce "got it, saving that."
+          </span></div>
+          <div class="help-row"><span class="help-key">Private</span><span class="help-desc">His memory is a small text file on your machine (<code>~/max/memory.md</code>). You can read or edit it any time. Nothing is sent anywhere.</span></div>
+        </div>
+
+        <div class="help-section">
+          <h4>Getting help</h4>
+          <div class="help-row"><span class="help-key">He's quiet</span><span class="help-desc">Max uses your <strong>browser's built-in speech</strong>. Make sure your system volume is up and the 🔊 button is on. <strong>Microsoft Edge</strong> has the best voices; Google Chrome works too.</span></div>
+          <div class="help-row"><span class="help-key">He's slow</span><span class="help-desc">He's thinking on your own hardware — there's no cloud to blame. The first reply after a launch is the slowest (his mind is warming up).</span></div>
+          <div class="help-row"><span class="help-key">He's stuck</span><span class="help-desc">Close the window and click the tray icon again. If that doesn't help, right-click the tray icon → <strong>Exit</strong>, then launch Max from the desktop icon.</span></div>
+        </div>
+
+        <div class="help-section">
+          <h4>Uninstall</h4>
+          <p class="help-note">To remove Max completely, open the <code>~/max</code> folder in your file manager and double-click <strong><code>uninstall.sh</code></strong> to run it.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script type="module">
+  import { createLiveResponseTracker } from "/live-tts.js";
+
+  const chat = document.getElementById('chat');
+  const input = document.getElementById('input');
+  const muteBtn = document.getElementById('muteBtn');
+  const liveBtn = document.getElementById('liveBtn');
+  const settingsBtn = document.getElementById('settingsBtn');
+  const settingsPop = document.getElementById('settingsPop');
+  const helpBtn = document.getElementById('helpBtn');
+  const helpModal = document.getElementById('helpModal');
+  const helpClose = document.getElementById('helpClose');
+  const ttsVoiceSel = document.getElementById('ttsVoiceSel');
+  const sttLangSel = document.getElementById('sttLangSel');
+
+  // ── State ─────────────────────────────────────────────────────
+  let ttsOn = true;            // Max's voice on/off (the Mute button)
+  let liveOn = false;          // hands-free mode
+  let busy = false;            // Max is mid-turn
+  let es = null;               // EventSource
+  let streamBubble = null;     // the live max bubble being filled right now
+  let streamAcc = "";          // accumulated reply text for the current turn
+  const tracker = createLiveResponseTracker();
+
+  // ── Bubbles ───────────────────────────────────────────────────
+  function addBubble(who, text){
+    const b = document.createElement('div');
+    b.className = 'bubble ' + who;
+    const w = document.createElement('span');
+    w.className = 'who';
+    if(who === 'max'){
+      // Max's face next to his name (the user's bubbles stay text-only).
+      // /max-avatar.png = head-only circular crop (transparent).
+      const img = document.createElement('img');
+      img.src = "/max-avatar.png";
+      img.alt = "";
+      w.appendChild(img);
+    }
+    w.appendChild(document.createTextNode(who === 'max' ? 'MAX' : 'YOU'));
+    b.appendChild(w);
+    b.appendChild(document.createTextNode(text));
+    chat.appendChild(b);
+    chat.scrollTop = chat.scrollHeight;
+    return b;
+  }
+  function addMaxStreaming(){
+    const b = addBubble('max', '');
+    const span = document.createElement('span');
+    span.className = 'dots';
+    b.appendChild(span);
+    return { b, span };
+  }
+
+  // ── TTS (browser SpeechSynthesis) ─────────────────────────────
+  const canSpeak = 'speechSynthesis' in window;
+  function currentVoice(){
+    if(!canSpeak) return null;
+    const name = ttsVoiceSel.value;
+    return speechSynthesis.getVoices().find(v => v.name === name) || null;
+  }
+  // Strip emoji + pictographs + dingbats + symbols before speaking, so Max
+  // never reads "woof, I'm max" as "woof, I'm [emoji] max". The chat bubbles
+  // keep the emoji — only the spoken text is cleaned.
+  function textForSpeech(text){
+    return text
+      .replace(/\p{Extended_Pictographic}/gu, ' ')  // emoji, pictographs, dingbats, flags
+      .replace(/[\u200d\ufe0f\u20e3]/g, '')          // ZWJ, variation selectors, keycap
+      .replace(/\s+/g, ' ')                          // collapse the gaps they leave
+      .replace(/\s+([.,!?;:])/g, '$1')               // no space before punctuation
+      .trim();
+  }
+  // Robust speak (Nio's recipe, verbatim): Chromium can silently DROP a
+  // speak() right after a cancel() — in Live mode a dropped turn means Max
+  // goes mute mid-conversation. So: cancel, wait 60 ms, speak, then check
+  // after 250 ms whether it actually started; if not, retry (up to 3).
+  // onDone fires exactly once, on end/error/give-up — the live loop uses it
+  // to reopen the mic.
+  function speakRobust(utterance, onDone){
+    if(!canSpeak){ if(onDone) onDone(); return; }
+    let attempts = 0;
+    const MAX = 3;
+    const trySpeak = ()=>{
+      const started = { v: false };
+      utterance.onstart = ()=>{ started.v = true; };
+      utterance.onend = ()=>{ if(onDone) onDone(); };
+      utterance.onerror = ()=>{ if(onDone) onDone(); };
+      speechSynthesis.speak(utterance);
+      setTimeout(()=>{
+        if(started.v || speechSynthesis.speaking || speechSynthesis.pending) return; // it's going
+        attempts++;
+        if(attempts >= MAX){ if(onDone) onDone(); return; } // give up after 3 tries
+        try{ speechSynthesis.cancel(); }catch{}
+        setTimeout(()=>{ try{ speechSynthesis.resume(); }catch{} trySpeak(); }, 80);
+      }, 250);
+    };
+    try{ speechSynthesis.cancel(); }catch{}
+    setTimeout(trySpeak, 60); // let cancel() settle before speaking
+  }
+  function speak(text, onDone){
+    if(!ttsOn || !canSpeak || !text){ if(onDone) onDone(); return; }
+    const clean = textForSpeech(text);
+    if(!clean){ if(onDone) onDone(); return; }
+    const u = new SpeechSynthesisUtterance(clean);
+    const v = currentVoice();
+    if(v) u.voice = v;
+    u.lang = v ? v.lang : (sttLangSel.value || navigator.language || 'en-US');
+    u.rate = 1.0;
+    u.pitch = 1.0;
+    speakRobust(u, onDone);
+  }
+  function cancelSpeech(){ if(canSpeak) try{ speechSynthesis.cancel(); }catch{} }
+
+  // ── Settings: voices + languages ──────────────────────────────
+  const STT_LANGS = [
+    ["en-US","English (US)"],["en-GB","English (UK)"],["el-GR","Greek (Ελληνικά)"],
+    ["es-ES","Spanish"],["fr-FR","French"],["de-DE","German"],["it-IT","Italian"],
+    ["pt-BR","Portuguese (BR)"],["nl-NL","Dutch"],["ru-RU","Russian"],["ja-JP","Japanese"],
+    ["ko-KR","Korean"],["zh-CN","Chinese (Simplified)"],["ar-SA","Arabic"],["tr-TR","Turkish"],
+    ["he-IL","Hebrew"],
+  ];
+  function populateVoices(){
+    if(!canSpeak) return;
+    const voices = speechSynthesis.getVoices();
+    if(!voices.length) return;
+    ttsVoiceSel.innerHTML = "";
+    voices.sort((a,b)=>{
+      if(a.localService !== b.localService) return b.localService ? 1 : -1;
+      if(a.lang !== b.lang) return a.lang.localeCompare(b.lang);
+      return a.name.localeCompare(b.name);
+    });
+    voices.forEach(v=>{
+      const o = document.createElement('option');
+      o.value = v.name;
+      o.textContent = v.name + "  [" + v.lang + "]";
+      ttsVoiceSel.appendChild(o);
+    });
+    let saved = "";
+    try{ saved = localStorage.getItem("max-tts-voice") || ""; }catch{}
+    if(saved && voices.some(v=>v.name===saved)){ ttsVoiceSel.value = saved; }
+    else if(!saved){
+      // Default to a FEMALE English voice (matches ismini/Nio) so a fresh install
+      // doesn't pick a random non-English voice.
+      const FEMALE = /female|woman|zira|samantha|karen|aria|jenny|libby|sonia|natasha|catherine|serena|victoria|kate|emma|olivia|hazel|joy|tessa|salli|allison|ava|joanna|amy|veena|kendra|kimberly|ivy|nicky|clara/i;
+      const MALE = /male|man|david|mark|george|james|ryan|guy|thomas|brian|alex|fred|oliver|william|arthur/i;
+      const isEn = v => /^en/i.test(v.lang);
+      const fem = v => FEMALE.test(v.name) && !MALE.test(v.name);
+      const pick =
+        voices.find(v=>v.lang==="en-GB" && v.localService && fem(v)) ||
+        voices.find(v=>isEn(v) && v.localService && fem(v)) ||
+        voices.find(v=>v.lang==="en-GB" && fem(v)) ||
+        voices.find(v=>isEn(v) && fem(v)) ||
+        voices.find(v=>v.lang==="en-GB" && v.localService) ||
+        voices.find(v=>isEn(v) && v.localService) ||
+        voices.find(v=>v.lang==="en-GB") ||
+        voices.find(v=>isEn(v)) || null;
+      if(pick){ ttsVoiceSel.value = pick.name; try{ localStorage.setItem("max-tts-voice", pick.name); }catch{} }
+    }
+  }
+  STT_LANGS.forEach(([code,label])=>{
+    const o = document.createElement('option');
+    o.value = code; o.textContent = label;
+    sttLangSel.appendChild(o);
+  });
+  let savedStt = "";
+  try{ savedStt = localStorage.getItem("max-stt-lang") || ""; }catch{}
+  sttLangSel.value = savedStt || (navigator.language || "en-US");
+  ttsVoiceSel.addEventListener("change", ()=>{ try{ localStorage.setItem("max-tts-voice", ttsVoiceSel.value); }catch{} });
+  sttLangSel.addEventListener("change", ()=>{ try{ localStorage.setItem("max-stt-lang", sttLangSel.value); }catch{} });
+  populateVoices();
+  if(canSpeak) speechSynthesis.onvoiceschanged = populateVoices;
+
+  // Settings popup open/close
+  settingsBtn.addEventListener("click", (e)=>{
+    e.stopPropagation();
+    settingsPop.classList.toggle("open");
+  });
+  document.addEventListener("click", (e)=>{
+    if(!settingsPop.contains(e.target) && e.target !== settingsBtn) settingsPop.classList.remove("open");
+  });
+
+  // Help modal open/close (click the ❓, click the backdrop, the ✕, or Escape)
+  helpBtn.addEventListener("click", (e)=>{
+    e.stopPropagation();
+    helpModal.classList.add("open");
+  });
+  helpClose.addEventListener("click", ()=> helpModal.classList.remove("open"));
+  helpModal.addEventListener("click", (e)=>{ if(e.target === helpModal) helpModal.classList.remove("open"); });
+  document.addEventListener("keydown", (e)=>{
+    if(e.key === "Escape"){
+      helpModal.classList.remove("open");
+      settingsPop.classList.remove("open");
+    }
+  });
+
+  // Mute button (TTS on/off) — the button always mirrors ttsOn, and a click
+  // flips to the NEXT state (not the current one, or every click is one step
+  // behind).
+  function setMute(muted){
+    ttsOn = !muted;
+    muteBtn.classList.toggle("off", muted);
+    muteBtn.textContent = muted ? "🔇" : "🔊";
+    muteBtn.title = muted ? "Unmute Max's voice (TTS)" : "Mute Max's voice (TTS)";
+    if(muted) cancelSpeech();
+  }
+  muteBtn.addEventListener("click", ()=> setMute(!ttsOn));
+
+  // ── STT (dictation + Live) ────────────────────────────────────
+  // Same mic machinery as Nio/ismini (the proven ones): a generation counter
+  // (recGen) so a stopped recognizer's late callbacks can't resurrect it, and
+  // a micStopPromise so the live loop can wait until the mic is TRULY closed
+  // before Max starts talking. (Max's first live loop skipped both — a dead
+  // recognizer kept "listening" in the background and fed Max's own voice
+  // straight back into the model. That was the echo loop.)
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null, isListening = false, recGen = 0;
+  let micStopPromise = Promise.resolve(), finishMicStop = null;
+  function startListening(){
+    const gen = ++recGen;
+    recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = sttLangSel.value || navigator.language || "en-US";
+    let baseText = input.value.replace(/\s+$/,"");
+    let finalTranscript = "";
+    recognition.onresult = (e)=>{
+      if(gen !== recGen || !isListening) return;
+      let interim = "";
+      for(let i=e.resultIndex;i<e.results.length;i++){
+        const r = e.results[i];
+        if(r.isFinal) finalTranscript += r[0].transcript;
+        else interim += r[0].transcript;
+      }
+      input.value = (baseText ? baseText + " " : "") + finalTranscript + interim;
+      autoGrow();
+    };
+    recognition.onerror = (e)=>{ if(gen!==recGen) return; if(e.error!=="no-speech" && e.error!=="aborted") stopListening(); };
+    recognition.onend = ()=>{
+      if(gen!==recGen) return;
+      if(isListening){
+        // Inside the discard window a no-speech end must NOT kill the mic:
+        // returning here left isListening=true with a dead recognizer (button
+        // pulsing, Live stalled). Wait out the window, then restart.
+        if(Date.now() < discardUntil){ setTimeout(()=>{ if(gen===recGen && isListening){ try{ recognition.start(); }catch{ stopListening(); } } }, 250); return; }
+        try{ recognition.start(); }catch{ stopListening(); }
+      }
+    };
+    try{ recognition.start(); isListening = true; }
+    catch{ stopListening(); }
+  }
+  function stopListening(){
+    isListening = false;
+    recGen++; // any late callback from the old recognizer is now a no-op
+    if(recognition && !finishMicStop){
+      const stopped = recognition;
+      const originalOnEnd = stopped.onend;
+      let resolveStop;
+      let settled = false;
+      micStopPromise = new Promise(resolve => { resolveStop = resolve; });
+      const finish = ()=>{
+        if(settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        if(stopped.onend === wrappedOnEnd) stopped.onend = originalOnEnd;
+        finishMicStop = null;
+        resolveStop();
+      };
+      const wrappedOnEnd = function(event){
+        try{ if(originalOnEnd) originalOnEnd.call(this, event); }finally{ finish(); }
+      };
+      finishMicStop = finish;
+      const timeout = setTimeout(finish, 2000);
+      try{ stopped.stop(); }catch{ finish(); }
+    }else if(!recognition){
+      micStopPromise = Promise.resolve();
+    }
+    return micStopPromise;
+  }
+
+  // Live-mode silence detection (same recipe as ismini's proven live loop):
+  // VAD_TIMEOUT       — transcript UNCHANGED this long = the user stopped
+  //                     talking → send it (900 ms of quiet).
+  // SPEAKER_SETTLE_MS — after Max's voice ends, wait this long before the mic
+  //                     reopens (the engine needs a moment to truly stop).
+  // DISCARD_MS        — once the mic reopens, drop whatever it hears for this
+  //                     long (the tail of Max's own voice is not the user's).
+  const VAD_TIMEOUT = 900;
+  const SPEAKER_SETTLE_MS = 3000;
+  const DISCARD_MS = 1500;
+  let lastInputValue = "", lastChangeTime = 0, discardUntil = 0;
+
+  // Live-mode auto-send: watch the input box. When the transcript stops
+  // changing for VAD_TIMEOUT (the user stopped talking), CLOSE THE MIC FIRST,
+  // then send — so Max's reply can never be picked up mid-utterance.
+  // (The mic is also closed while Max is busy/speaking; this is the second gate.)
+  setInterval(()=>{
+    if(!liveOn || !isListening || busy) return;
+    if(Date.now() < discardUntil){
+      if(input.value){ input.value = ""; autoGrow(); lastInputValue = ""; }
+      return;
+    }
+    const cur = input.value;
+    if(cur !== lastInputValue){
+      lastInputValue = cur;
+      lastChangeTime = Date.now();
+    }else if(cur.trim() && Date.now() - lastChangeTime > VAD_TIMEOUT){
+      const text = cur.trim();
+      stopListening(); // mic closed NOW — before Max's voice starts
+      input.value = text; autoGrow();
+      lastInputValue = text;
+      sendTurn(text);
+    }
+  }, 100);
+
+  // ── Send a turn ───────────────────────────────────────────────
+  function sendTurn(text){
+    if(busy || !text) return;
+    addBubble('user', text);
+    input.value = ""; autoGrow();
+    // Set busy + start the streaming bubble SYNCHRONOUSLY, before any await.
+    // Tokens can arrive over /events the instant we POST, so busy must already
+    // be true by the time the first token lands — otherwise they get dropped.
+    busy = true;
+    streamAcc = "";
+    streamBubble = addMaxStreaming();
+    tracker.begin();
+    fetch('/send', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ text }) })
+      .then(r => {
+        if(!r.ok) return r.json().catch(()=>({})).then(j=>{ failTurn(j.error || "couldn't reach Max."); });
+      })
+      .catch(()=> failTurn("(lost connection to Max)"));
+    // The reply streams in over /events (token → done).
+  }
+  function failTurn(msg){
+    if(streamBubble){
+      const span = streamBubble.b.querySelector('.dots');
+      if(span) span.remove();
+      streamBubble.b.appendChild(document.createTextNode(msg));
+      streamBubble = null;
+    }
+    busy = false;
+    tracker.cancel();
+  }
+
+  function submit(){
+    const t = input.value.trim();
+    if(!t) return;
+    sendTurn(t);
+  }
+  // Enter sends; Shift+Enter adds a newline (the input is now a textarea).
+  // (The old ➤ send button is gone — Enter is the send, and the placeholder
+  // says so. No dead code left behind.)
+  input.addEventListener('keydown', e=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); submit(); } });
+
+  // Auto-grow: the textarea expands with the text (capped at 140 px by the
+  // CSS max-height) so long messages wrap instead of hiding off to the left.
+  // ismini's proven recipe: set height to "auto", read scrollHeight, set the
+  // capped height — and re-fit on EVERY programmatic value set too (dictation,
+  // live auto-send, clear-after-send, mic resume), since a plain value set
+  // doesn't fire the "input" event.
+  function autoGrow(){
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight, 140) + "px";
+  }
+  input.addEventListener("input", autoGrow);
+  autoGrow();
+  // Belt and braces: fonts can load after the first fit, and the window can
+  // be resized — re-fit on both so the box is never stuck short.
+  window.addEventListener("resize", autoGrow);
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(autoGrow).catch(()=>{});
+
+  // ── Live (hands-free) mode ────────────────────────────────────
+  // The mic is OPEN only while Max is not speaking and not mid-turn — so he
+  // never hears his own voice, and the user's next word is picked up the
+  // moment his reply ends (resumeMic below). The auto-send interval above
+  // turns the transcript into a turn once the user stops talking.
+  function resumeMic(){
+    if(!liveOn) return;
+    input.value = ""; autoGrow();
+    lastInputValue = "";
+    lastChangeTime = 0;
+    const tryOpen = ()=>{
+      if(!liveOn) return;
+      if(canSpeak && speechSynthesis.speaking){ setTimeout(tryOpen, 500); return; }
+      setTimeout(()=>{
+        if(!liveOn) return;
+        input.value = ""; autoGrow();
+        lastInputValue = "";
+        lastChangeTime = 0;
+        discardUntil = Date.now() + DISCARD_MS;
+        startListening();
+      }, SPEAKER_SETTLE_MS);
+    };
+    tryOpen();
+  }
+  function setLive(on){
+    liveOn = on;
+    liveBtn.classList.toggle('active', on);
+    if(on){
+      startListening();
+      addBubble('max', "Live mode on — I'm listening. 🎙️");
+    }else{
+      stopListening();
+      liveBtn.classList.remove('speaking');
+      if(canSpeak) try{ speechSynthesis.cancel(); }catch{}
+    }
+  }
+  liveBtn.addEventListener('click', ()=> setLive(!liveOn));
+  document.addEventListener('keydown', e=>{ if(e.key==='Escape' && liveOn) setLive(false); });
+
+  // ── Resync the chat from the server (Nio's recipe) ────────────
+  // The server is RESIDENT (MAX_NO_AUTOEXIT=1) and keeps the session alive
+  // across window closes — but a fresh window starts with only the hardcoded
+  // "Woof!" bubble. On the SSE `hello`, if the server reports messages, fetch
+  // /transcript and redraw, so reopening the window restores the conversation.
+  let restoring = false;
+  async function resync(){
+    try{
+      const r = await fetch('/transcript');
+      const j = await r.json();
+      if(liveOn) setLive(false); // don't resync into a live mic
+      chat.innerHTML = "";
+      restoring = true;
+      for(const m of j.messages || []){
+        if(m.role === 'user') addBubble('user', m.content);
+        else if(m.role === 'assistant' && m.content) addBubble('max', m.content);
+      }
+      restoring = false;
+      if(!(j.messages || []).length) addBubble('max', "Woof! I'm Max. 🐾 Say hi — I'm listening.");
+      chat.scrollTop = chat.scrollHeight;
+      busy = j.busy === true;
+    }catch{}
+  }
+
+  // ── EventSource: stream Max's replies ─────────────────────────
+  function connect(){
+    es = new EventSource('/events');
+    es.onmessage = (evt)=>{
+      let d; try{ d = JSON.parse(evt.data); }catch{ return; }
+      switch(d.type){
+        case 'hello':
+          busy = !!d.busy;
+          if(d.messages > 0) resync();
+          break;
+        case 'token':
+          if(!busy || !streamBubble) return;
+          streamAcc += d.text;
+          // update the streaming bubble (tracked by reference, not "last child")
+          const { b } = streamBubble;
+          const span = b.querySelector('.dots');
+          if(span) span.remove();
+          b.childNodes.forEach(n=>{ if(n.nodeType===3) n.remove(); });
+          b.appendChild(document.createTextNode(streamAcc));
+          chat.scrollTop = chat.scrollHeight;
+          tracker.update(streamAcc);
+          break;
+        case 'done': {
+          if(!busy) break;
+          busy = false;
+          const finalText = tracker.finish();
+          if(streamBubble){
+            const span = streamBubble.b.querySelector('.dots');
+            if(span) span.remove();
+            streamBubble = null;
+          }
+          if(liveOn){
+            // Hands-free loop: wait for the mic to be TRULY closed (the
+            // stopListening promise from the auto-send), then speak the reply;
+            // when the voice finishes, resumeMic reopens the mic after the
+            // settle delay + discard window.
+            micStopPromise.then(()=>{
+              if(!liveOn) return;
+              if(finalText && ttsOn){ liveBtn.classList.add('speaking'); speak(finalText, ()=>{ liveBtn.classList.remove('speaking'); resumeMic(); }); }
+              else resumeMic();
+            });
+          }else if(finalText){
+            speak(finalText);
+          }
+          break;
+        }
+        case 'error':
+          busy = false;
+          addBubble('max', "⚠️ " + (d.text || "something went wrong."));
+          break;
+        case 'reset':
+          chat.innerHTML = "";
+          addBubble('max', "Woof! Fresh start. 🐾 What's on your mind?");
+          break;
+        case 'toast':
+          addBubble('max', d.msg || "");
+          break;
+        default:
+          break;
+      }
+    };
+    es.onerror = ()=>{ /* EventSource auto-reconnects (retry: 2000) */ };
+  }
+  connect();
+
+  // Mark the live button while Max is speaking (visual cue)
+  if(canSpeak){
+    const obs = setInterval(()=>{
+      if(liveOn) liveBtn.classList.toggle('speaking', speechSynthesis.speaking);
+    }, 250);
+  }
+</script>
+</body>
+</html>

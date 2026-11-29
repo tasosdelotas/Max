@@ -1,0 +1,132 @@
+#!/bin/bash
+# max launcher: starts the resident Node server (auto-exit OFF) + the PyQt6 tray.
+# Max is a tray companion — the server must STAY ALIVE while the tray lives,
+# so we set MAX_NO_AUTOEXIT=1 (the web.js fork disables auto-exit on that env).
+set -euo pipefail
+
+cd "$(dirname "$(readlink -f "$0")")" || { echo "Error: Cannot access script directory"; exit 1; }
+
+if [ ! -f "web.js" ]; then
+  echo "Error: web.js not found in $(pwd)"
+  exit 1
+fi
+
+# ── Find Node.js (Max uses ONLY its own bundled Node) ────────────────────────
+NODE_BIN=""
+if [ -x "./node/bin/node" ]; then
+  NODE_BIN="./node/bin/node"
+fi
+if [ -z "$NODE_BIN" ] && ls ./node-v*-linux-x64 >/dev/null 2>&1; then
+  for candidate in ./node-v*-linux-x64/bin/node; do
+    if [ -x "$candidate" ]; then
+      old_dir="$(dirname "$(dirname "$candidate")")"
+      if [ ! -e ./node ]; then mv "$old_dir" ./node 2>/dev/null || true; fi
+      [ -x "./node/bin/node" ] && NODE_BIN="./node/bin/node"
+      break
+    fi
+  done
+fi
+if [ -z "$NODE_BIN" ]; then
+  echo "Error: Max's bundled Node.js was not found in the 'node/' folder."
+  echo "Place a Node 18+ linux-x64 build as './node' inside the Max folder, then relaunch."
+  exit 1
+fi
+
+# ── Configuration ────────────────────────────────────────────────────────────
+# Max's own web port. 8793 (distinct from the sibling agents' ports) so all
+# three can run at once. The llama-server port lives in config.json (8093).
+PORT=8793
+DATA_DIR="${HOME}/max"
+LOG_FILE="${DATA_DIR}/server.log"
+PID_FILE="${DATA_DIR}/server.pid"
+mkdir -p "$DATA_DIR" 2>/dev/null || true
+
+http_ok() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -sf --max-time 2 "http://127.0.0.1:${PORT}/state" >/dev/null 2>&1
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q -O /dev/null --timeout=2 "http://127.0.0.1:${PORT}/state" >/dev/null 2>&1
+  else
+    return 1
+  fi
+}
+
+pid_is_max() {
+  local pid="$1" proc arg
+  [ -n "$pid" ] && [ "$pid" -gt 0 ] 2>/dev/null || return 1
+  kill -0 "$pid" 2>/dev/null || return 1
+  proc="/proc/$pid"
+  [ -r "$proc/cmdline" ] || return 1
+  local -a argv
+  mapfile -d '' -t argv < "$proc/cmdline" 2>/dev/null || true
+  for arg in "${argv[@]}"; do
+    if [ "$arg" = "web.js" ]; then
+      [ -d "$proc/cwd" ] && [ "$(readlink -f "$proc/cwd" 2>/dev/null)" = "$(pwd)" ] && return 0
+    fi
+  done
+  return 1
+}
+
+is_server_running() {
+  if http_ok; then return 0; fi
+  local pid
+  pid=$(cat "$PID_FILE" 2>/dev/null || echo "")
+  pid_is_max "$pid"
+}
+
+# ── Start the resident server if not running ─────────────────────────────────
+if is_server_running; then
+  echo "Max server is already running on http://127.0.0.1:${PORT}/"
+else
+  echo "Starting Max server..."
+  # MAX_NO_AUTOEXIT=1  -> web.js stays alive after the last client leaves (tray app).
+  # MAX_HOME pins data+logs to ~/max. setsid detaches from the terminal.
+  setsid env MAX_HOME="$DATA_DIR" MAX_NO_AUTOEXIT=1 "$NODE_BIN" "$PWD/web.js" --port "$PORT" > "$LOG_FILE" 2>&1 &
+  SERVER_PID=$!
+  echo "$SERVER_PID" > "$PID_FILE"
+
+  echo -n "Waiting for server to start"
+  READY=0
+  for i in {1..20}; do
+    if http_ok; then READY=1; echo " ready!"; break; fi
+    if ! kill -0 "$SERVER_PID" 2>/dev/null; then break; fi
+    echo -n "."
+    sleep 0.5
+  done
+  if [ "$READY" -ne 1 ]; then
+    echo " failed!"
+    echo "Error: Max server did not start within 10 seconds."
+    echo "Check the log file: $LOG_FILE"
+    # Show the tail of the log RIGHT NOW — a silent dead server is the
+    # "dots forever" bug (front-end can't reach the backend). The last
+    # lines tell us exactly where it died.
+    echo "--- last lines of $LOG_FILE ---"
+    tail -15 "$LOG_FILE" 2>/dev/null || echo "(log is empty — the server never even started)"
+    echo "--------------------------------"
+    rm -f "$PID_FILE"
+    exit 1
+  fi
+fi
+
+# ── Launch the tray (PyQt6) ──────────────────────────────────────────────────
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "Error: python3 not found — the Max tray needs it."
+  exit 1
+fi
+if ! python3 -c "import PyQt6" >/dev/null 2>&1; then
+  echo "Warning: PyQt6 is not installed — the tray will not appear."
+  echo "Install it with:  sudo apt install python3-pyqt6   (or your distro's equivalent)."
+fi
+
+echo "🐾 Launching Max tray..."
+MAX_PORT="$PORT" MAX_APP_DIR="$(pwd)" python3 "$(pwd)/max-tray.py" &
+TRAY_PID=$!
+echo "$TRAY_PID" > "${DATA_DIR}/tray.pid"
+
+echo ""
+echo "✓ Max is running (tray icon in your system tray)."
+echo "  Server PID: $(cat "$PID_FILE" 2>/dev/null || echo 'unknown')"
+echo "  Tray PID:   $TRAY_PID"
+echo "  Log file:   $LOG_FILE"
+echo ""
+echo "Click the tray icon (or right-click → Open) for the mini window."

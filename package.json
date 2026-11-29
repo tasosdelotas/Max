@@ -1,0 +1,7 @@
+{
+  "name": "max",
+  "version": "0.1.24",
+  "type": "module",
+  "private": true,
+  "description": "Max — a warm, light, 100% local AI companion for Linux. One small app, no cloud, no bloat."
+}
