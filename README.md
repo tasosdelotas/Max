@@ -57,7 +57,7 @@ Everything about Max points at one idea: **a small friend, right there in your t
 
 ## Getting Max (2 minutes)
 
-1. Download **`Max-linux-x64.AppImage`** from the [releases](https://github.com/tasosdelotas/Max/releases).
+1. Download **`Max-linux-x64.AppImage`** — the [release](https://github.com/tasosdelotas/Max/releases) links straight to it (it lives on our own servers, next to Max's brain).
 2. **Double-click it.** It installs Max into your home folder, drops a **Max icon on your desktop**, and shows a small "✓ Max is installed" dialog. That's it — no terminal, no FUSE, no AppImage runtime.
 3. Click the **Max desktop icon** (or find **Max** in your app menu). The little amber dog appears in your system tray.
 
@@ -73,7 +73,7 @@ Everything about Max points at one idea: **a small friend, right there in your t
 
 **That's it.** No Node.js, no npm, no pip, no docker — Max carries his own Node, his own llama.cpp, and his own mind.
 
-> 💡 **Power users:** prefer the terminal? Grab **`Max-linux-x64.zip`** from the same release, extract it, and run `bash install.sh`. Same result, your way.
+> 💡 **Power users:** prefer the terminal? The installer is a plain bash script with its own payload — download the same file, extract the payload after the `__MAX_PAYLOAD_BELOW__` marker, and run `bash install.sh`. Same result, your way.
 >
 > 💡 **Troubleshooting:** if the installer won't run, right-click it → *Properties* → *Permissions* → *Allow executing files as program*, then double-click again.
 
