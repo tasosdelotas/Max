@@ -7,12 +7,12 @@ Max is a young project — the first entries are the fork + rename + the new fac
 ## [0.1.24] - 2026-11-29
 
 ### Changed
-- **First install now fetches Max's brain automatically.** The GitHub release
-  can't carry the 2.5 GB model (GitHub's per-asset cap is 2 GiB), so
-  `install.sh` now downloads `Max.gguf` from `https://max.ismini.app/Max.gguf`
-  when the source doesn't bundle one — exactly like Nio's recipe. Local dev
-  installs (source folder with the model) are untouched. If the download
-  fails, the installer says so clearly and tells you where to get the file.
+- **Max's brain now ships INSIDE the download (Nio-style, one download).**
+  The double-click installer (`Max-linux-x64.AppImage`, ~2.6 GB) carries the
+  app AND the model in a single file — no second download, nothing fetched at
+  install time. The GitHub release stays a pure link-out (0 assets, since the
+  model alone is 2.52 GiB — over GitHub's 2 GiB per-asset cap), pointing at
+  `https://max.ismini.app/Max-linux-x64.AppImage`.
 
 ## [0.1.23] - 2026-11-29
 

@@ -116,25 +116,12 @@ for REQ in web.js agent.js llama-backend.js sessions.js user-memory.js \
     exit 1
   fi
 done
-# A clean install needs a model — either bundled in the source (local dev) or
-# downloadable from R2 (end users of the GitHub release, which can't carry the
-# 2.52 GiB brain — GitHub's per-asset cap is 2 GiB). Fail loudly BEFORE the
-# rm -rf, and only AFTER the download attempt.
+# A clean install needs the bundled model in the source — the released AppImage
+# bakes it in (Nio-style: ONE download, brain inside, no second fetch). Fail
+# loudly BEFORE the rm -rf so a partial source can't leave Max brainless.
 if ! find "$DIR/models" -name '*.gguf' 2>/dev/null | grep -q .; then
-  echo "No bundled model in the source — downloading Max's brain from R2..."
-  mkdir -p "$DIR/models"
-  if command -v curl >/dev/null 2>&1; then
-    curl -fL --retry 3 --connect-timeout 15 -o "$DIR/models/Max.gguf" \
-      "https://max.ismini.app/Max.gguf" || true
-  elif command -v wget >/dev/null 2>&1; then
-    wget -q -O "$DIR/models/Max.gguf" "https://max.ismini.app/Max.gguf" || true
-  else
-    echo "(neither curl nor wget found — cannot download the model)" >&2
-  fi
-fi
-if ! find "$DIR/models" -name '*.gguf' 2>/dev/null | grep -q .; then
-  echo "ERROR: no .gguf model available — a clean install needs Max's brain." >&2
-  echo "       Download it from https://max.ismini.app/Max.gguf and put it in models/ (e.g. models/Max.gguf), then re-run." >&2
+  echo "ERROR: no .gguf model found in $DIR/models — a clean install needs the bundled model." >&2
+  echo "       Put the GGUF in models/ (e.g. models/Max.gguf) and re-run." >&2
   exit 1
 fi
 
@@ -156,8 +143,8 @@ fi
 if [ "$DIR" != "$DEST" ]; then
   stop_running_app
 
-  # The gate above already guarantees a model exists in $DIR/models (bundled or
-  # downloaded from R2) — otherwise we'd wipe the install and leave Max brainless.
+  # The gate above already guarantees the bundled model exists in $DIR/models —
+  # otherwise we'd wipe the install and leave Max brainless.
 
   # Wipe the previous install completely, then copy the whole tree fresh.
   if [ -d "$DEST" ]; then

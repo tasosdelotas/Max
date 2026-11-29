@@ -57,11 +57,9 @@ Everything about Max points at one idea: **a small friend, right there in your t
 
 ## Getting Max (2 minutes)
 
-1. Download **`Max-linux-x64.AppImage`** — the [release](https://github.com/tasosdelotas/Max/releases) links straight to it (it lives on our own servers, next to Max's brain).
-2. **Double-click it.** It installs Max into your home folder, drops a **Max icon on your desktop**, and shows a small "✓ Max is installed" dialog. That's it — no terminal, no FUSE, no AppImage runtime.
+1. Download **`Max-linux-x64.AppImage`** (~2.6 GB) — the [release](https://github.com/tasosdelotas/Max/releases) links straight to it (it lives on our own servers). One file, everything inside — app **and** Max's brain.
+2. **Double-click it.** It installs Max into your home folder, drops a **Max icon on your desktop**, and shows a small "✓ Max is installed" dialog. That's it — no terminal, no FUSE, no AppImage runtime, no second download.
 3. Click the **Max desktop icon** (or find **Max** in your app menu). The little amber dog appears in your system tray.
-
-> 🧠 **First run:** Max's brain (a ~2.5 GB open-weights model) is downloaded automatically on first install, from our own servers — one time only. After that, everything is 100% on your machine.
 
 > 🐧 **Max is built for Linux** (Ubuntu, Mint, Fedora, Arch, etc.).
 
