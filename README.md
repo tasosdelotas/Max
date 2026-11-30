@@ -71,8 +71,6 @@ Everything about Max points at one idea: **a small friend, right there in your t
 
 **That's it.** No Node.js, no npm, no pip, no docker — Max carries his own Node, his own llama.cpp, and his own mind.
 
-> 💡 **Power users:** prefer the terminal? The installer is a plain bash script with its own payload — download the same file, extract the payload after the `__MAX_PAYLOAD_BELOW__` marker, and run `bash install.sh`. Same result, your way.
->
 > 💡 **Troubleshooting:** if the installer won't run, right-click it → *Properties* → *Permissions* → *Allow executing files as program*, then double-click again.
 
 ---
